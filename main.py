@@ -1,1 +1,8 @@
-print("3:04 PM. This is your mug. Empty since 1:15, and I can see the coffee machine waving at me from across the desk. Refill me or I start charging rent.")
+import sys
+
+def main():
+    data = sys.stdin.buffer.read().split()
+    total = sum(n * n for n in map(int, data) if n % 2 == 0)
+    sys.stdout.write(str(total) + "\n")
+
+main()
