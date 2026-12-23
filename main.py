@@ -1,1 +1,1 @@
-print("I hit 3% and switched to Monday mode: screen dim, notifications muted, and dying right in the middle of your important call.")
+print("3:04 PM. This is your mug. Empty since 1:15, and the coffee machine is waving at me from across the desk. Refill me or I start charging rent.")
