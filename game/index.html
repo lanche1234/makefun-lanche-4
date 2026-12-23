@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BotArena — replayable sealed-bid duels</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg: #0e1420;
+    --panel: #171f2e;
+    --panel-2: #1d2739;
+    --ink: #e8eef7;
+    --muted: #8fa0b8;
+    --seat-a: #4da3ff;
+    --seat-b: #ff9d4d;
+    --good: #3ecf8e;
+    --line: #2a3550;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px/1.5 "Segoe UI", system-ui, sans-serif;
+  }
+  header, main, footer { max-width: 1180px; margin: 0 auto; padding: 0 20px; }
+  header { padding-top: 22px; }
+  h1 { margin: 0; font-size: 26px; letter-spacing: 0.5px; }
+  .tagline { margin: 4px 0 14px; color: var(--muted); }
+  #tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--line); }
+  #tabs button {
+    appearance: none; border: 1px solid var(--line); border-bottom: none;
+    background: var(--panel); color: var(--muted);
+    padding: 8px 18px; font-size: 14px; cursor: pointer;
+    border-radius: 8px 8px 0 0;
+  }
+  #tabs button.active { color: var(--ink); background: var(--panel-2); border-color: var(--seat-a); }
+  main { padding: 18px 20px 40px; }
+  section.tab { display: none; }
+  section.tab.active { display: block; }
+
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-bottom: 14px; }
+  .field { display: flex; flex-direction: column; gap: 3px; }
+  .field-label { font-size: 12px; color: var(--muted); }
+  select, input[type="text"] {
+    background: var(--panel); color: var(--ink); border: 1px solid var(--line);
+    border-radius: 6px; padding: 7px 10px; font-size: 14px; min-width: 160px;
+  }
+  button.primary, button.secondary {
+    appearance: none; border-radius: 6px; padding: 8px 16px; font-size: 14px; cursor: pointer;
+    border: 1px solid var(--line); background: var(--panel); color: var(--ink);
+  }
+  button.primary { background: #1d3a5f; border-color: var(--seat-a); }
+  button.primary:disabled, button.secondary:disabled { opacity: 0.45; cursor: default; }
+
+  .duel-head { display: flex; gap: 26px; align-items: center; flex-wrap: wrap;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px; }
+  .seedbox .label { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); }
+  .seedbox .big { font: 700 30px/1.2 Consolas, monospace; color: var(--ink); }
+  .duel-title { font-size: 17px; margin-left: auto; }
+
+  .strip { margin-top: 12px; display: flex; flex-direction: column; gap: 4px; }
+  .strip-row { display: flex; gap: 3px; align-items: center; }
+  .strip-label { width: 28px; color: var(--muted); font-size: 12px; }
+  .cell {
+    flex: 1; min-width: 0; appearance: none; border: 1px solid var(--line);
+    background: var(--panel); color: var(--muted); font-size: 11px;
+    padding: 4px 0; border-radius: 4px; cursor: pointer;
+  }
+  .cell.done.won-a { background: #1d3a5f; color: #bfe0ff; border-color: var(--seat-a); }
+  .cell.done.won-b { background: #473015; color: #ffd9b0; border-color: var(--seat-b); }
+  .cell.done.won-none { background: var(--panel-2); color: var(--muted); }
+  .cell.current { outline: 2px solid var(--good); color: var(--ink); }
+
+  .meta { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0 8px; }
+  .pill { background: var(--panel); border: 1px solid var(--line); border-radius: 999px;
+    padding: 3px 12px; font-size: 13px; color: var(--muted); }
+
+  .order-card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 12px 16px; margin-bottom: 12px; }
+  .order-line { font-size: 15px; }
+  .order-line.muted { color: var(--muted); font-size: 13px; }
+
+  .bot-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .bot-card { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--line);
+    border-radius: 10px; padding: 12px 16px; }
+  .bot-card.seat-a { border-left-color: var(--seat-a); }
+  .bot-card.seat-b { border-left-color: var(--seat-b); }
+  .bot-card.winner { border-color: var(--good); }
+  .bot-name { font-size: 17px; font-weight: 600; }
+  .seat-note { color: var(--muted); font-size: 12px; margin-bottom: 8px; }
+  .bid { font: 700 22px/1.3 Consolas, monospace; margin-bottom: 8px; }
+  .bid-ok { color: var(--ink); }
+  .bid-pass { color: var(--muted); }
+  .bar { height: 10px; background: var(--panel-2); border-radius: 999px; overflow: hidden; margin-bottom: 4px; }
+  .bar-fill { height: 100%; background: var(--good); border-radius: 999px; }
+  .seat-a .bar-fill { background: var(--seat-a); }
+  .seat-b .bar-fill { background: var(--seat-b); }
+  .bar-label { color: var(--muted); font-size: 12px; }
+  .score { margin-top: 6px; font-size: 14px; }
+  .profit { margin-top: 4px; color: var(--good); font-size: 13px; }
+
+  .why { background: var(--panel-2); border: 1px dashed var(--line); border-radius: 10px;
+    padding: 10px 16px; margin-top: 12px; }
+  .why-title { font-weight: 600; margin-bottom: 4px; }
+  .why-text { margin: 2px 0; }
+  .why-text.muted { color: var(--muted); font-size: 13px; }
+  .hint { color: var(--muted); }
+  .muted { color: var(--muted); }
+  .strong { font-weight: 700; }
+  .mono { font-family: Consolas, monospace; }
+
+  .final { margin-top: 14px; background: #1d3a2b; border: 1px solid var(--good); border-radius: 10px;
+    padding: 12px 16px; font-size: 16px; }
+  .final-draw { background: #33304a; border-color: var(--seat-a); }
+  .final-line { margin: 2px 0; }
+
+  table.data { border-collapse: collapse; width: 100%; margin: 10px 0 16px; background: var(--panel);
+    border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  table.data th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px;
+    color: var(--muted); background: var(--panel-2); padding: 8px 10px; }
+  table.data td { padding: 8px 10px; border-top: 1px solid var(--line); font-size: 14px; }
+  td.rank { color: var(--muted); width: 36px; }
+  td.bot-name-cell { font-weight: 600; }
+  tr:nth-child(1) td.rank-1 { color: var(--good); font-weight: 700; }
+
+  h3 { margin: 18px 0 4px; }
+  .status { margin-top: 6px; min-height: 22px; }
+  .import-badge.ok { color: var(--good); }
+  .import-badge.bad { color: #ff7a7a; }
+
+  .dev-section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 16px 20px; margin-bottom: 16px; }
+  .dev-section h2 { margin: 0 0 10px; font-size: 18px; }
+  pre.code { background: #0b111c; border: 1px solid var(--line); border-radius: 8px;
+    padding: 12px 14px; overflow-x: auto; font: 13px/1.5 Consolas, monospace; }
+  .json-area { width: 100%; background: #0b111c; color: var(--ink); border: 1px solid var(--line);
+    border-radius: 8px; padding: 10px; font: 12px/1.4 Consolas, monospace; }
+  .dev-steps li { margin-bottom: 6px; }
+  .dev-bots { color: var(--muted); }
+
+  footer { color: var(--muted); font-size: 12px; border-top: 1px solid var(--line); padding: 14px 20px 30px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>BotArena</h1>
+  <p class="tagline">Two autonomous bots, 30 delivery orders, sealed bids — played twice with the seats
+    swapped, fully deterministic and replayable from its seed.</p>
+  <nav id="tabs">
+    <button type="button" data-tab="arena" class="active">Arena</button>
+    <button type="button" data-tab="replay">Replay</button>
+    <button type="button" data-tab="board">Leaderboard</button>
+    <button type="button" data-tab="compare">Versions</button>
+    <button type="button" data-tab="dev">Developer</button>
+  </nav>
+</header>
+
+<main>
+  <section id="tab-arena" class="tab active">
+    <div class="controls">
+      <label class="field"><span class="field-label">Bot A (left seat)</span><select id="arena-bot-a"></select></label>
+      <label class="field"><span class="field-label">Bot B (right seat)</span><select id="arena-bot-b"></select></label>
+      <label class="field"><span class="field-label">Seed</span><input type="text" id="arena-seed" value="arena-1"></label>
+      <button type="button" id="arena-reset" class="secondary">⟲ Reset</button>
+      <button type="button" id="arena-step-back" class="secondary">◀ Step</button>
+      <button type="button" id="arena-play" class="primary">▶ Play</button>
+      <button type="button" id="arena-step-fwd" class="secondary">Step ▶</button>
+    </div>
+    <div id="arena-view"></div>
+  </section>
+
+  <section id="tab-replay" class="tab">
+    <div class="controls">
+      <label class="field"><span class="field-label">Bot A</span><select id="replay-bot-a"></select></label>
+      <label class="field"><span class="field-label">Bot B</span><select id="replay-bot-b"></select></label>
+      <label class="field"><span class="field-label">Seed</span><input type="text" id="replay-seed" value="replay-1"></label>
+      <button type="button" id="replay-load" class="primary">Load duel</button>
+      <button type="button" id="replay-step-back" class="secondary">◀ Step</button>
+      <button type="button" id="replay-step-fwd" class="secondary">Step ▶</button>
+    </div>
+    <div id="replay-status" class="status"></div>
+    <div id="replay-view"></div>
+  </section>
+
+  <section id="tab-board" class="tab">
+    <div id="board-view"></div>
+  </section>
+
+  <section id="tab-compare" class="tab">
+    <div id="compare-view"></div>
+  </section>
+
+  <section id="tab-dev" class="tab">
+    <div id="dev-view"></div>
+  </section>
+</main>
+
+<footer>
+  Rules: 30 orders of 1–5 capacity units paying at most 8–28 points · each bot starts every playing with
+  24 capacity · a bid is valid only above cost (3 points per unit), not above the ceiling, with enough
+  capacity · lowest valid bid wins, equal bids go to the left seat (fixed priority) · winner spends the
+  capacity and earns its bid minus cost · every order sequence is played twice with the seats swapped ·
+  higher total wins, equal totals draw. This app is a folder of static files: it makes no network request.
+</footer>
+
+<script src="src/rng.js"></script>
+<script src="src/engine.js"></script>
+<script src="src/bots.js"></script>
+<script src="src/league.js"></script>
+<script src="src/logio.js"></script>
+<script src="src/app.js"></script>
+</body>
+</html>
